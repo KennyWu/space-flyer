@@ -47,10 +47,74 @@
         text-align: right;
         line-height: 1.5;
       }
+      #players {
+        position: absolute;
+        left: 24px;
+        top: 20px;
+        font-size: 13px;
+        opacity: 0.7;
+        line-height: 1.5;
+      }
+      #join-screen {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at center, #0a1226 0%, #000 100%);
+        z-index: 10;
+      }
+      #join-screen.hidden {
+        display: none;
+      }
+      #join-card {
+        text-align: center;
+        color: #9fd4ff;
+      }
+      #join-card h1 {
+        font-weight: 500;
+        letter-spacing: 2px;
+        margin-bottom: 24px;
+        text-shadow: 0 0 12px rgba(80, 160, 255, 0.6);
+      }
+      #join-name {
+        display: block;
+        margin: 0 auto 16px;
+        padding: 10px 14px;
+        font-size: 16px;
+        width: 220px;
+        text-align: center;
+        background: #0c1730;
+        border: 1px solid #2f5d9c;
+        border-radius: 6px;
+        color: #cfe8ff;
+        outline: none;
+      }
+      #join-btn {
+        padding: 10px 28px;
+        font-size: 15px;
+        letter-spacing: 1px;
+        background: #1c3f73;
+        border: 1px solid #4b8fdc;
+        border-radius: 6px;
+        color: #cfe8ff;
+        cursor: pointer;
+      }
+      #join-btn:hover {
+        background: #2a5faf;
+      }
     </style>
   </head>
   <body>
+    <div id="join-screen">
+      <div id="join-card">
+        <h1>SPACE FLYER</h1>
+        <input id="join-name" maxlength="16" placeholder="Callsign" autocomplete="off" />
+        <button id="join-btn">Launch</button>
+      </div>
+    </div>
     <div id="hud">
+      <div id="players"></div>
       <div id="crosshair">+</div>
       <div id="speed">0</div>
       <div id="help">

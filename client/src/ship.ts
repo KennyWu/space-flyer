@@ -64,6 +64,21 @@ export class LocalShip {
     if (glow) glow.scale.setScalar(0.5 + input.throttle * 1.2);
   }
 
+  /**
+   * Nudge locally-predicted state toward the server's authoritative snapshot.
+   * A gentle blend (not a snap) since with a friendly server the two rarely
+   * diverge much; a hard correction would show as a visible pop.
+   */
+  reconcile(server: ShipKinematics): void {
+    const blend = 0.15;
+    this.state.position.x += (server.position.x - this.state.position.x) * blend;
+    this.state.position.y += (server.position.y - this.state.position.y) * blend;
+    this.state.position.z += (server.position.z - this.state.position.z) * blend;
+    this.state.velocity.x += (server.velocity.x - this.state.velocity.x) * blend;
+    this.state.velocity.y += (server.velocity.y - this.state.velocity.y) * blend;
+    this.state.velocity.z += (server.velocity.z - this.state.velocity.z) * blend;
+  }
+
   get speed(): number {
     return shipSpeed(this.state);
   }
