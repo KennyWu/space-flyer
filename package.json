@@ -1,0 +1,16 @@
+{
+  "name": "space-flyer",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "shared",
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w client",
+    "dev:server": "npm run dev -w server",
+    "build": "npm run build -w client",
+    "typecheck": "tsc --noEmit -p shared && tsc --noEmit -p client && tsc --noEmit -p server"
+  }
+}

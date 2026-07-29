@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Space Flyer</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+        font-family: system-ui, sans-serif;
+      }
+      canvas {
+        display: block;
+      }
+      #hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        color: #9fd4ff;
+      }
+      #crosshair {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        font-size: 18px;
+        opacity: 0.7;
+      }
+      #speed {
+        position: absolute;
+        left: 24px;
+        bottom: 20px;
+        font-size: 22px;
+        letter-spacing: 1px;
+        text-shadow: 0 0 6px rgba(80, 160, 255, 0.8);
+      }
+      #help {
+        position: absolute;
+        right: 24px;
+        bottom: 20px;
+        font-size: 13px;
+        opacity: 0.55;
+        text-align: right;
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hud">
+      <div id="crosshair">+</div>
+      <div id="speed">0</div>
+      <div id="help">
+        W/S throttle &middot; Arrows or IJKL pitch/yaw<br />
+        Q/E roll &middot; Space brake
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
