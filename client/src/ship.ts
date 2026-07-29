@@ -41,6 +41,23 @@ export function buildShipMesh(color = 0xd8dde8): THREE.Group {
   return group;
 }
 
+interface PendingInput {
+  seq: number;
+  input: ShipInput;
+  /** Frame time this input covered locally, replayed verbatim during reconciliation. */
+  dt: number;
+}
+
+const ZERO_INPUT: ShipInput = { throttle: 0, pitch: 0, yaw: 0, roll: 0, brake: false };
+
+/** Cap on unacknowledged inputs, so a silent server can't grow the queue forever. */
+const MAX_PENDING = 120;
+
+/** Positional error beyond which easing is abandoned in favour of a hard snap. */
+const SNAP_DISTANCE = 50;
+
+const CORRECTION_BLEND = 0.35;
+
 export class LocalShip {
   state: ShipKinematics = {
     position: { ...SPAWN_POSITION },
@@ -49,6 +66,10 @@ export class LocalShip {
   };
   readonly mesh: THREE.Group;
 
+  private pending: PendingInput[] = [];
+  private unsentTime = 0;
+  private lastInput: ShipInput = ZERO_INPUT;
+
   constructor(scene: THREE.Scene) {
     this.mesh = buildShipMesh();
     scene.add(this.mesh);
@@ -56,27 +77,85 @@ export class LocalShip {
 
   update(input: ShipInput, dt: number): void {
     this.state = stepShip(this.state, input, dt);
-    const { position, orientation } = this.state;
-    this.mesh.position.set(position.x, position.y, position.z);
-    this.mesh.quaternion.set(orientation.x, orientation.y, orientation.z, orientation.w);
+    this.unsentTime += dt;
+    this.lastInput = input;
+    this.applyToMesh();
 
     const glow = this.mesh.getObjectByName("engineGlow");
     if (glow) glow.scale.setScalar(0.5 + input.throttle * 1.2);
   }
 
+  /** Record an input that went to the server, so it can be replayed until acknowledged. */
+  recordSent(seq: number, input: ShipInput): void {
+    this.pending.push({ seq, input, dt: this.unsentTime });
+    this.unsentTime = 0;
+    if (this.pending.length > MAX_PENDING) this.pending.shift();
+  }
+
   /**
-   * Nudge locally-predicted state toward the server's authoritative snapshot.
-   * A gentle blend (not a snap) since with a friendly server the two rarely
-   * diverge much; a hard correction would show as a visible pop.
+   * Re-anchor prediction to the server: drop acknowledged inputs, then replay the
+   * rest (plus any frames sampled since the last send) from the authoritative
+   * state. Replaying forward means the result represents *now*, not the moment the
+   * snapshot was built, so unlike a blend toward the raw snapshot this does not
+   * drag the ship backward under latency. The final ease absorbs the small
+   * differences between the server's fixed tick and our variable frame times.
    */
-  reconcile(server: ShipKinematics): void {
-    const blend = 0.15;
-    this.state.position.x += (server.position.x - this.state.position.x) * blend;
-    this.state.position.y += (server.position.y - this.state.position.y) * blend;
-    this.state.position.z += (server.position.z - this.state.position.z) * blend;
-    this.state.velocity.x += (server.velocity.x - this.state.velocity.x) * blend;
-    this.state.velocity.y += (server.velocity.y - this.state.velocity.y) * blend;
-    this.state.velocity.z += (server.velocity.z - this.state.velocity.z) * blend;
+  reconcile(server: ShipKinematics, lastAppliedSeq: number): void {
+    this.pending = this.pending.filter((p) => p.seq > lastAppliedSeq);
+
+    let corrected: ShipKinematics = {
+      position: { ...server.position },
+      orientation: { ...server.orientation },
+      velocity: { ...server.velocity },
+    };
+    for (const p of this.pending) corrected = stepShip(corrected, p.input, p.dt);
+    if (this.unsentTime > 0) {
+      corrected = stepShip(corrected, this.lastInput, this.unsentTime);
+    }
+
+    const error = Math.hypot(
+      corrected.position.x - this.state.position.x,
+      corrected.position.y - this.state.position.y,
+      corrected.position.z - this.state.position.z,
+    );
+    const blend = error > SNAP_DISTANCE ? 1 : CORRECTION_BLEND;
+
+    const lerp = (from: number, to: number) => from + (to - from) * blend;
+    this.state.position = {
+      x: lerp(this.state.position.x, corrected.position.x),
+      y: lerp(this.state.position.y, corrected.position.y),
+      z: lerp(this.state.position.z, corrected.position.z),
+    };
+    this.state.velocity = {
+      x: lerp(this.state.velocity.x, corrected.velocity.x),
+      y: lerp(this.state.velocity.y, corrected.velocity.y),
+      z: lerp(this.state.velocity.z, corrected.velocity.z),
+    };
+
+    const current = new THREE.Quaternion(
+      this.state.orientation.x,
+      this.state.orientation.y,
+      this.state.orientation.z,
+      this.state.orientation.w,
+    );
+    current.slerp(
+      new THREE.Quaternion(
+        corrected.orientation.x,
+        corrected.orientation.y,
+        corrected.orientation.z,
+        corrected.orientation.w,
+      ),
+      blend,
+    );
+    this.state.orientation = { x: current.x, y: current.y, z: current.z, w: current.w };
+
+    this.applyToMesh();
+  }
+
+  private applyToMesh(): void {
+    const { position, orientation } = this.state;
+    this.mesh.position.set(position.x, position.y, position.z);
+    this.mesh.quaternion.set(orientation.x, orientation.y, orientation.z, orientation.w);
   }
 
   get speed(): number {

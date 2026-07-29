@@ -93,6 +93,24 @@ class RemoteShip {
 
   dispose(scene: THREE.Scene): void {
     scene.remove(this.mesh);
+    // Three.js never frees GPU resources on its own, and every ship owns its own
+    // geometries, materials, and name-tag CanvasTexture.
+    this.mesh.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        disposeMaterial(obj.material);
+      } else if (obj instanceof THREE.Sprite) {
+        // Sprite geometry is shared process-wide in three.js; only the material is ours.
+        disposeMaterial(obj.material);
+      }
+    });
+  }
+}
+
+function disposeMaterial(material: THREE.Material | THREE.Material[]): void {
+  for (const m of Array.isArray(material) ? material : [material]) {
+    (m as THREE.MeshStandardMaterial | THREE.SpriteMaterial).map?.dispose();
+    m.dispose();
   }
 }
 

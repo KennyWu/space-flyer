@@ -9,6 +9,8 @@ import type {
 export interface SnapshotEntry {
   tick: number;
   receivedAt: number;
+  /** Highest input sequence the server had applied for us when it built this snapshot. */
+  lastAppliedSeq: number;
   players: PlayerState[];
 }
 
@@ -47,6 +49,7 @@ export class NetClient {
         handlers.onSnapshot({
           tick: msg.tick,
           receivedAt: performance.now(),
+          lastAppliedSeq: msg.lastAppliedSeq,
           players: msg.players,
         });
       } else if (msg.type === "playerLeft") {
@@ -55,10 +58,12 @@ export class NetClient {
     });
   }
 
-  sendInput(input: ShipInput): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+  /** Returns the sequence number the input was sent under, or null if not connected. */
+  sendInput(input: ShipInput): number | null {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return null;
     this.seq++;
     const msg: ClientMessage = { type: "input", seq: this.seq, input };
     this.ws.send(JSON.stringify(msg));
+    return this.seq;
   }
 }

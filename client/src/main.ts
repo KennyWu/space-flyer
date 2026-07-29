@@ -58,7 +58,12 @@ function launch(): void {
       playerCount = snap.players.length;
 
       const self = snap.players.find((p) => p.id === selfId);
-      if (self) ship.reconcile({ position: self.position, orientation: self.orientation, velocity: self.velocity });
+      if (self) {
+        ship.reconcile(
+          { position: self.position, orientation: self.orientation, velocity: self.velocity },
+          snap.lastAppliedSeq,
+        );
+      }
     },
     onPlayerLeft: (id) => remotes.remove(id),
   });
@@ -87,7 +92,8 @@ renderer.setAnimationLoop((now) => {
   sendAccum += dt;
   if (sendAccum >= 1 / SEND_RATE) {
     sendAccum = 0;
-    net.sendInput(input);
+    const seq = net.sendInput(input);
+    if (seq !== null) ship.recordSent(seq, input);
   }
 
   speedEl.textContent = `${ship.speed.toFixed(0)} u/s · thr ${(input.throttle * 100).toFixed(0)}%`;

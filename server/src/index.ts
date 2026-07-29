@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket, { WebSocketServer } from "ws";
-import { PLANETS, TICK_RATE, type ClientMessage, type ServerMessage } from "@space/shared";
+import { PLANETS, TICK_RATE, parseClientMessage, type ServerMessage } from "@space/shared";
 import { Game } from "./game";
 
 const PORT = Number(process.env.PORT) || 8080;
@@ -60,21 +60,23 @@ wss.on("connection", (ws) => {
   let playerId: string | null = null;
 
   ws.on("message", (raw) => {
-    let msg: ClientMessage;
-    try {
-      msg = JSON.parse(raw.toString());
-    } catch {
-      return;
-    }
+    const msg = parseClientMessage(raw.toString());
+    if (!msg) return;
 
     if (msg.type === "join" && !playerId) {
-      const player = game.addPlayer((msg.name || "pilot").slice(0, 24));
+      const player = game.addPlayer(msg.name.trim().slice(0, 24) || "pilot");
       playerId = player.id;
       sockets.set(player.id, ws);
       send(ws, { type: "welcome", id: player.id, planets: PLANETS });
     } else if (msg.type === "input" && playerId) {
       game.applyInput(playerId, msg.input, msg.seq);
     }
+  });
+
+  // Without a listener, ws re-emits receiver/protocol failures as an unhandled
+  // 'error' event, which would take down the whole server. close still cleans up.
+  ws.on("error", (err) => {
+    console.error(`socket error${playerId ? ` (player ${playerId})` : ""}:`, err.message);
   });
 
   ws.on("close", () => {
