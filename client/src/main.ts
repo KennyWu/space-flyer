@@ -3,6 +3,8 @@ import { WORLD_RADIUS } from "@space/shared";
 import { buildEnvironment } from "./scene/environment";
 import { sampleInput } from "./input";
 import { ChaseCamera, LocalShip } from "./ship";
+import { NetClient } from "./net";
+import { RemoteManager } from "./remote";
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -31,7 +33,50 @@ const ship = new LocalShip(scene);
 const chaseCam = new ChaseCamera(camera);
 chaseCam.snapTo(ship);
 
+const remotes = new RemoteManager(scene);
+const net = new NetClient();
+let selfId: string | null = null;
+
 const speedEl = document.getElementById("speed")!;
+const playersEl = document.getElementById("players")!;
+const joinScreen = document.getElementById("join-screen")!;
+const joinNameInput = document.getElementById("join-name") as HTMLInputElement;
+const joinBtn = document.getElementById("join-btn") as HTMLButtonElement;
+
+let playerCount = 1;
+
+function launch(): void {
+  const name = joinNameInput.value.trim().slice(0, 16) || `Pilot${Math.floor(Math.random() * 900 + 100)}`;
+  joinScreen.classList.add("hidden");
+
+  net.connect(name, {
+    onWelcome: (id) => {
+      selfId = id;
+    },
+    onSnapshot: (snap) => {
+      remotes.applySnapshot(snap.players, selfId, snap.receivedAt);
+      playerCount = snap.players.length;
+
+      const self = snap.players.find((p) => p.id === selfId);
+      if (self) {
+        ship.reconcile(
+          { position: self.position, orientation: self.orientation, velocity: self.velocity },
+          snap.lastAppliedSeq,
+        );
+      }
+    },
+    onPlayerLeft: (id) => remotes.remove(id),
+  });
+}
+
+joinBtn.addEventListener("click", launch);
+joinNameInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") launch();
+});
+joinNameInput.focus();
+
+const SEND_RATE = 30;
+let sendAccum = 0;
 
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
@@ -42,8 +87,17 @@ renderer.setAnimationLoop((now) => {
   const input = sampleInput(dt);
   ship.update(input, dt);
   chaseCam.update(ship, dt);
+  remotes.render(now);
+
+  sendAccum += dt;
+  if (sendAccum >= 1 / SEND_RATE) {
+    sendAccum = 0;
+    const seq = net.sendInput(input);
+    if (seq !== null) ship.recordSent(seq, input);
+  }
 
   speedEl.textContent = `${ship.speed.toFixed(0)} u/s · thr ${(input.throttle * 100).toFixed(0)}%`;
+  playersEl.textContent = `${playerCount} pilot${playerCount === 1 ? "" : "s"} in system`;
 
   renderer.render(scene, camera);
 });
